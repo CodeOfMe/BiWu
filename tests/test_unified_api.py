@@ -216,6 +216,8 @@ class TestToolsSchema:
         assert "ollama_bench_discover_models" in names
         assert "ollama_bench_run_benchmark" in names
         assert "ollama_bench_run_suite" in names
+        assert "ollama_bench_gpu_info" in names
+        assert "ollama_bench_auto_run" in names
 
 
 class TestToolsDispatch:
@@ -262,6 +264,13 @@ class TestCLIFlags:
         assert "list" in r.stdout
         assert "run" in r.stdout
         assert "suite" in r.stdout
+        assert "auto" in r.stdout
+
+    def test_auto_help(self):
+        r = self._run_cli("auto", "--help")
+        assert r.returncode == 0
+        assert "--no-confirm" in r.stdout
+        assert "--vram" in r.stdout
 
 
 class TestBenchmarkModules:
@@ -379,9 +388,87 @@ class TestPackageExports:
         assert __version__ == "0.1.0"
 
     def test_api_functions_import(self):
-        from ollama_benchmarker import discover_models, list_benchmarks, run_benchmark, run_suite
+        from ollama_benchmarker import auto_run, discover_models, gpu_info, list_benchmarks, run_benchmark, run_suite
 
         assert callable(list_benchmarks)
         assert callable(run_benchmark)
         assert callable(run_suite)
         assert callable(discover_models)
+        assert callable(gpu_info)
+        assert callable(auto_run)
+
+
+class TestGPUVRAMFiltering:
+    def test_parse_parameter_count(self):
+        from ollama_benchmarker.core import parse_parameter_count
+
+        assert parse_parameter_count("7B") == 7e9
+        assert parse_parameter_count("13B") == 13e9
+        assert parse_parameter_count("70B") == 70e9
+        assert parse_parameter_count("8.0B") == 8e9
+        assert parse_parameter_count("0.5B") == 0.5e9
+        assert parse_parameter_count("") == 0.0
+
+    def test_quant_bytes_per_param(self):
+        from ollama_benchmarker.core import QUANT_BYTES_PER_PARAM
+
+        assert QUANT_BYTES_PER_PARAM["Q4_0"] == 0.5
+        assert QUANT_BYTES_PER_PARAM["Q8_0"] == 1.0
+        assert QUANT_BYTES_PER_PARAM["F16"] == 2.0
+        assert QUANT_BYTES_PER_PARAM["Q4_K_M"] == 0.56
+
+    def test_estimate_model_vram(self):
+        from ollama_benchmarker.core import estimate_model_vram_bytes, estimate_model_vram_gb
+
+        vram_bytes = estimate_model_vram_bytes("7B", "Q4_K_M")
+        assert vram_bytes > 0
+        vram_gb = estimate_model_vram_gb("7B", "Q4_K_M")
+        assert vram_gb > 0
+        assert vram_gb < 10
+
+    def test_estimate_model_vram_f16(self):
+        from ollama_benchmarker.core import estimate_model_vram_gb
+
+        vram = estimate_model_vram_gb("7B", "F16")
+        assert vram > 10
+        assert vram < 20
+
+    def test_filter_models_by_vram(self):
+        from ollama_benchmarker.core import ModelInfo, ModelType, filter_models_by_vram
+
+        models = [
+            ModelInfo(name="small-model", model_type=ModelType.LLM, parameter_count="2B", quantization="Q4_K_M"),
+            ModelInfo(name="big-model", model_type=ModelType.LLM, parameter_count="70B", quantization="Q4_K_M"),
+        ]
+        small_vram = 4 * 1024**3
+        filtered = filter_models_by_vram(models, small_vram)
+        names = [m.name for m in filtered]
+        assert "small-model" in names
+        assert "big-model" not in names
+
+    def test_filter_models_by_vram_all_fit(self):
+        from ollama_benchmarker.core import ModelInfo, ModelType, filter_models_by_vram
+
+        models = [
+            ModelInfo(name="tiny-model", model_type=ModelType.LLM, parameter_count="1B", quantization="Q4_K_M"),
+        ]
+        large_vram = 100 * 1024**3
+        filtered = filter_models_by_vram(models, large_vram)
+        assert len(filtered) == 1
+
+    def test_gpu_info_struct(self):
+        from ollama_benchmarker.core import GPUInfo
+
+        gpu = GPUInfo(index=0, name="NVIDIA RTX 4090", total_vram_bytes=24 * 1024**3,
+                       used_vram_bytes=2 * 1024**3, free_vram_bytes=22 * 1024**3)
+        assert gpu.total_vram_gb == 24.0
+        assert gpu.free_vram_gb == 22.0
+        d = gpu.to_dict()
+        assert d["name"] == "NVIDIA RTX 4090"
+        assert d["total_vram_gb"] == 24.0
+
+    def test_model_info_vram_field(self):
+        from ollama_benchmarker.core import ModelInfo, ModelType
+
+        m = ModelInfo(name="test", model_type=ModelType.LLM, parameter_count="7B", quantization="Q4_K_M", estimated_vram_gb=4.5)
+        assert m.estimated_vram_gb == 4.5

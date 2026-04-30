@@ -22,6 +22,8 @@ References:
 from __future__ import annotations
 
 import logging
+import re
+import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
@@ -32,6 +34,156 @@ import httpx
 logger = logging.getLogger(__name__)
 
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
+
+
+QUANT_BYTES_PER_PARAM: dict[str, float] = {
+    "F16": 2.0,
+    "F16 ": 2.0,
+    "Q4_0": 0.5,
+    "Q4_1": 0.56,
+    "Q5_0": 0.56,
+    "Q5_1": 0.62,
+    "Q8_0": 1.0,
+    "Q3_K_S": 0.38,
+    "Q3_K_M": 0.44,
+    "Q3_K_L": 0.50,
+    "Q4_K_S": 0.50,
+    "Q4_K_M": 0.56,
+    "Q5_K_S": 0.56,
+    "Q5_K_M": 0.62,
+    "Q6_K": 0.69,
+    "Q2_K": 0.31,
+    "IQ2_XXS": 0.25,
+    "IQ2_XS": 0.28,
+    "IQ2_S": 0.31,
+    "IQ3_XXS": 0.31,
+    "IQ3_S": 0.38,
+    "IQ4_XS": 0.44,
+    "IQ4_NL": 0.50,
+    "IQ1_S": 0.19,
+    "IQ1_M": 0.22,
+    "Q4_0_4_4": 0.5,
+    "Q4_0_4_8": 0.5,
+    "Q4_0_8_8": 0.5,
+}
+
+DEFAULT_BYTES_PER_PARAM = 0.56
+KV_CACHE_OVERHEAD_FACTOR = 1.15
+
+
+@dataclass
+class GPUInfo:
+    index: int
+    name: str
+    total_vram_bytes: int
+    used_vram_bytes: int = 0
+    free_vram_bytes: int = 0
+
+    @property
+    def total_vram_gb(self) -> float:
+        return self.total_vram_bytes / (1024**3)
+
+    @property
+    def free_vram_gb(self) -> float:
+        return self.free_vram_bytes / (1024**3)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "index": self.index,
+            "name": self.name,
+            "total_vram_gb": round(self.total_vram_gb, 2),
+            "free_vram_gb": round(self.free_vram_gb, 2),
+            "used_vram_gb": round(self.used_vram_bytes / (1024**3), 2),
+        }
+
+
+def detect_gpus() -> list[GPUInfo]:
+    gpus: list[GPUInfo] = []
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=index,name,memory.total,memory.used,memory.free",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if result.returncode != 0:
+            return gpus
+        for line in result.stdout.strip().splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 5:
+                continue
+            gpus.append(GPUInfo(
+                index=int(parts[0]),
+                name=parts[1],
+                total_vram_bytes=int(float(parts[2]) * 1024 * 1024),
+                used_vram_bytes=int(float(parts[3]) * 1024 * 1024),
+                free_vram_bytes=int(float(parts[4]) * 1024 * 1024),
+            ))
+    except FileNotFoundError:
+        logger.debug("nvidia-smi not found, no NVIDIA GPU detected")
+    except Exception as e:
+        logger.warning("GPU detection failed: %s", e)
+    return gpus
+
+
+def get_total_free_vram() -> int:
+    gpus = detect_gpus()
+    if not gpus:
+        return 0
+    return max(g.free_vram_bytes for g in gpus)
+
+
+def get_total_vram() -> int:
+    gpus = detect_gpus()
+    if not gpus:
+        return 0
+    return max(g.total_vram_bytes for g in gpus)
+
+
+def parse_parameter_count(param_str: str) -> float:
+    s = param_str.strip().upper().replace(" ", "")
+    if not s:
+        return 0.0
+    m = re.match(r"([\d.]+)\s*([BKMG]?)", s)
+    if not m:
+        return 0.0
+    val = float(m.group(1))
+    unit = m.group(2)
+    multipliers = {"": 1e9, "B": 1e9, "K": 1e3, "M": 1e6, "G": 1e9}
+    return val * multipliers.get(unit, 1e9)
+
+
+def estimate_model_vram_bytes(param_count_str: str, quantization: str) -> int:
+    num_params = parse_parameter_count(param_count_str)
+    if num_params <= 0:
+        return 0
+    bpp = QUANT_BYTES_PER_PARAM.get(quantization, DEFAULT_BYTES_PER_PARAM)
+    model_bytes = num_params * bpp
+    total = model_bytes * KV_CACHE_OVERHEAD_FACTOR
+    return int(total)
+
+
+def estimate_model_vram_gb(param_count_str: str, quantization: str) -> float:
+    return estimate_model_vram_bytes(param_count_str, quantization) / (1024**3)
+
+
+def filter_models_by_vram(models: list[ModelInfo], vram_bytes: int | None = None) -> list[ModelInfo]:
+    if vram_bytes is None:
+        vram_bytes = get_total_free_vram()
+    if vram_bytes <= 0:
+        return models
+    result = []
+    for m in models:
+        est = estimate_model_vram_bytes(m.parameter_count, m.quantization)
+        if est <= 0:
+            try:
+                size_bytes = int(float(m.size.replace("GB", "").replace("MB", "")) * (1024**3 if "GB" in m.size else 1024**2))
+                if size_bytes <= vram_bytes:
+                    result.append(m)
+            except (ValueError, AttributeError):
+                result.append(m)
+        elif est <= vram_bytes:
+            result.append(m)
+    return result
 
 
 class ModelType(Enum):
@@ -51,10 +203,12 @@ class ModelInfo:
     name: str
     model_type: ModelType
     size: str = ""
+    size_bytes: int = 0
     family: str = ""
     parameter_count: str = ""
     quantization: str = ""
     modified_at: str = ""
+    estimated_vram_gb: float = 0.0
 
     @property
     def is_llm(self) -> bool:
@@ -156,15 +310,19 @@ class OllamaClient:
             ):
                 model_type = ModelType.RERANKING
 
+            est_vram = estimate_model_vram_gb(param_count, quant)
+
             models.append(
                 ModelInfo(
                     name=name,
                     model_type=model_type,
                     size=size_str,
+                    size_bytes=size_bytes,
                     family=family,
                     parameter_count=param_count,
                     quantization=quant,
                     modified_at=m.get("modified_at", ""),
+                    estimated_vram_gb=round(est_vram, 2) if est_vram > 0 else 0.0,
                 )
             )
         return models
