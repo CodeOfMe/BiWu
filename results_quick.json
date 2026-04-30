@@ -1,0 +1,42 @@
+{
+  "granite4.1:8b": {
+    "mmlu": {
+      "metric": "error",
+      "value": 0.0,
+      "samples": 0,
+      "time": 0.0
+    },
+    "hellaswag": {
+      "metric": "error",
+      "value": 0.0,
+      "samples": 0,
+      "time": 0.0
+    },
+    "arc_easy": {
+      "metric": "error",
+      "value": 0.0,
+      "samples": 0,
+      "time": 0.0
+    }
+  },
+  "gemma4:e2b": {
+    "mmlu": {
+      "metric": "error",
+      "value": 0.0,
+      "samples": 0,
+      "time": 0.0
+    },
+    "hellaswag": {
+      "metric": "error",
+      "value": 0.0,
+      "samples": 0,
+      "time": 0.0
+    },
+    "arc_easy": {
+      "metric": "error",
+      "value": 0.0,
+      "samples": 0,
+      "time": 0.0
+    }
+  }
+}
