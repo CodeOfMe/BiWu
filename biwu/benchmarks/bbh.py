@@ -12,11 +12,11 @@ import random
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -100,7 +100,7 @@ class BBHBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_bbh()
 
@@ -123,7 +123,7 @@ class BBHBenchmark(Benchmark):
                 f"Question: {inp}\n\nAnswer:"
             )
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=512)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=512)
                 target_lower = target.strip().lower()
                 response_lower = response.strip().lower()
                 is_correct = target_lower in response_lower
@@ -139,7 +139,7 @@ class BBHBenchmark(Benchmark):
         per_task = {t: sum(v) / len(v) for t, v in task_scores.items() if v}
         return BenchmarkResult(
             benchmark_name="bbh",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,

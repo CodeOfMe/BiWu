@@ -14,11 +14,11 @@ import re
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -107,7 +107,7 @@ class HumanEvalBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_humaneval()
 
@@ -131,7 +131,7 @@ class HumanEvalBenchmark(Benchmark):
                 f"no imports or additional code.\n\n{prompt}"
             )
             try:
-                completion = client.generate(model, gen_prompt, temperature=0.0, max_tokens=512)
+                completion = backend.generate(model_id, gen_prompt, temperature=0.0, max_tokens=512)
                 full_code = _extract_code(completion, prompt)
                 is_correct = (
                     _test_function(full_code, test_code, entry_point) if test_code else False
@@ -146,7 +146,7 @@ class HumanEvalBenchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="humaneval",
-            model_name=model,
+            model_name=model_id,
             metric_name="pass@1",
             metric_value=pass_rate,
             num_samples=total,

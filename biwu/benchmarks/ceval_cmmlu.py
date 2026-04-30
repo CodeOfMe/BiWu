@@ -14,11 +14,11 @@ import random
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -129,7 +129,7 @@ class CEvalBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_ceval()
 
@@ -161,7 +161,7 @@ class CEvalBenchmark(Benchmark):
 
             prompt = _format_chinese_mc_prompt(question, choices[:4], subject)
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=5)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=5)
                 predicted = _extract_answer_letter(response)
                 is_correct = predicted == answer.upper()
                 correct += int(is_correct)
@@ -176,7 +176,7 @@ class CEvalBenchmark(Benchmark):
         per_subject = {s: sum(v) / len(v) for s, v in subject_scores.items() if v}
         return BenchmarkResult(
             benchmark_name="ceval",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,
@@ -197,7 +197,7 @@ class CMMLUBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_cmmlu()
 
@@ -226,7 +226,7 @@ class CMMLUBenchmark(Benchmark):
                 question, choices[:4] if len(choices) >= 4 else choices, subject
             )
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=5)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=5)
                 predicted = _extract_answer_letter(response)
                 is_correct = predicted == answer.upper()
                 correct += int(is_correct)
@@ -241,7 +241,7 @@ class CMMLUBenchmark(Benchmark):
         per_subject = {s: sum(v) / len(v) for s, v in subject_scores.items() if v}
         return BenchmarkResult(
             benchmark_name="cmmlu",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,

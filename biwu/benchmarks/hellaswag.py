@@ -13,11 +13,11 @@ import random
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -121,7 +121,7 @@ class HellaSwagBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_hellaswag()
 
@@ -143,7 +143,7 @@ class HellaSwagBenchmark(Benchmark):
 
             prompt = _format_hellaswag_prompt(ctx, endings)
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=10)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=10)
                 predicted = _extract_choice(response, len(endings))
                 correct += int(predicted == label)
                 total += 1
@@ -155,7 +155,7 @@ class HellaSwagBenchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="hellaswag",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,

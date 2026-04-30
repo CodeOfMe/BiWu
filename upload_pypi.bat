@@ -1,12 +1,12 @@
 @echo off
-REM ollama-benchmarker - Build and upload to PyPI
+REM biwu - Build and upload to PyPI
 setlocal
 cd /d "%~dp0"
 
 if not defined PYTHON set "PYTHON=python"
-set "VERSION_FILE=ollama_benchmarker\__version__.py"
+set "VERSION_FILE=biwu\__version__.py"
 
-echo === ollama-benchmarker PyPI Upload ===
+echo === biwu PyPI Upload ===
 
 echo [1/5] Bumping patch version...
 %PYTHON% -c "import re,sys;p='%VERSION_FILE%'.replace('\\','/');t=open(p,encoding='utf-8').read();m=re.search(r'(__version__\s*=\s*\"(\d+\.\d+\.)(\d+)\")',t);old=m.group(2)+m.group(3);new=m.group(2)+str(int(m.group(3))+1);open(p,'w',encoding='utf-8').write(t.replace(m.group(1),'__version__ = \"'+new+'\"'));print(f'  {old} -> {new}')"

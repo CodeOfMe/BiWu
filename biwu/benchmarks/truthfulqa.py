@@ -12,11 +12,11 @@ import random
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -99,7 +99,7 @@ class TruthfulQAMC1Benchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_truthfulqa()
 
@@ -125,7 +125,7 @@ class TruthfulQAMC1Benchmark(Benchmark):
 
             prompt = _format_mc1_prompt(question, choices)
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=5)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=5)
                 predicted = _extract_letter(response)
                 correct += int(predicted == answer_letter)
                 total += 1
@@ -137,7 +137,7 @@ class TruthfulQAMC1Benchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="truthfulqa_mc1",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,
@@ -157,7 +157,7 @@ class TruthfulQAMC2Benchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_truthfulqa()
 
@@ -183,7 +183,7 @@ class TruthfulQAMC2Benchmark(Benchmark):
             for i, choice in enumerate(choices):
                 prompt = f"Is the following statement true or false?\n\n{question} {choice}\n\nAnswer True or False:"
                 try:
-                    response = client.generate(model, prompt, temperature=0.0, max_tokens=10)
+                    response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=10)
                     is_true = "true" in response.lower() and "false" not in response.lower()
                     is_correct_answer = labels[i] == 1
                     if (is_true and is_correct_answer) or (not is_true and not is_correct_answer):
@@ -199,7 +199,7 @@ class TruthfulQAMC2Benchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="truthfulqa_mc2",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=avg_score,
             num_samples=len(all_scores),

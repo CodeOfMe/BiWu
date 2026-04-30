@@ -14,14 +14,12 @@ from __future__ import annotations
 import logging
 import time
 
-import numpy as np
-
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -63,6 +61,8 @@ SAMPLE_STS = [
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
+    import numpy as np
+
     a_arr = np.array(a)
     b_arr = np.array(b)
     dot = np.dot(a_arr, b_arr)
@@ -76,6 +76,8 @@ def _cosine_similarity(a: list[float], b: list[float]) -> float:
 def _compute_metrics_at_k(
     relevance: dict[int, list[int]], rankings: dict[int, list[int]], k: int = 10
 ) -> dict[str, float]:
+    import numpy as np
+
     ndcg_scores = []
     precision_scores = []
     recall_scores = []
@@ -124,7 +126,11 @@ class EmbeddingClassificationBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.EMBEDDING]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
+        import numpy as np
+        from sklearn.model_selection import cross_val_score
+        from sklearn.neighbors import KNeighborsClassifier
+
         start = time.time()
 
         items = SAMPLE_CLASSIFICATION
@@ -132,19 +138,16 @@ class EmbeddingClassificationBenchmark(Benchmark):
         labels = [item["label"] for item in items]
 
         try:
-            embeddings = client.embed(model, texts)
+            embeddings = backend.embed(model_id, texts)
         except Exception as e:
             logger.error("Embedding failed: %s", e)
             return BenchmarkResult(
                 benchmark_name="embed_classification",
-                model_name=model,
+                model_name=model_id,
                 metric_name="accuracy",
                 metric_value=0.0,
                 details={"error": str(e)},
             )
-
-        from sklearn.model_selection import cross_val_score
-        from sklearn.neighbors import KNeighborsClassifier
 
         X = np.array(embeddings)
         y = np.array(labels)
@@ -152,7 +155,7 @@ class EmbeddingClassificationBenchmark(Benchmark):
         if len(set(y)) < 2:
             return BenchmarkResult(
                 benchmark_name="embed_classification",
-                model_name=model,
+                model_name=model_id,
                 metric_name="accuracy",
                 metric_value=0.0,
                 num_samples=len(items),
@@ -166,7 +169,7 @@ class EmbeddingClassificationBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="embed_classification",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=len(items),
@@ -186,7 +189,11 @@ class EmbeddingClusteringBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.EMBEDDING]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
+        import numpy as np
+        from sklearn.cluster import KMeans
+        from sklearn.metrics import v_measure_score
+
         start = time.time()
 
         items = SAMPLE_CLASSIFICATION
@@ -194,19 +201,16 @@ class EmbeddingClusteringBenchmark(Benchmark):
         labels = [item["label"] for item in items]
 
         try:
-            embeddings = client.embed(model, texts)
+            embeddings = backend.embed(model_id, texts)
         except Exception as e:
             logger.error("Embedding failed: %s", e)
             return BenchmarkResult(
                 benchmark_name="embed_clustering",
-                model_name=model,
+                model_name=model_id,
                 metric_name="v_measure",
                 metric_value=0.0,
                 details={"error": str(e)},
             )
-
-        from sklearn.cluster import KMeans
-        from sklearn.metrics import v_measure_score
 
         X = np.array(embeddings)
         n_clusters = len(set(labels))
@@ -217,7 +221,7 @@ class EmbeddingClusteringBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="embed_clustering",
-            model_name=model,
+            model_name=model_id,
             metric_name="v_measure",
             metric_value=v_measure,
             num_samples=len(items),
@@ -237,7 +241,7 @@ class EmbeddingRetrievalBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.EMBEDDING]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
 
         data = SAMPLE_RETRIEVAL
@@ -246,13 +250,13 @@ class EmbeddingRetrievalBenchmark(Benchmark):
         relevant = data["relevant"]
 
         try:
-            query_embeds = client.embed(model, queries)
-            corpus_embeds = client.embed(model, corpus)
+            query_embeds = backend.embed(model_id, queries)
+            corpus_embeds = backend.embed(model_id, corpus)
         except Exception as e:
             logger.error("Embedding failed: %s", e)
             return BenchmarkResult(
                 benchmark_name="embed_retrieval",
-                model_name=model,
+                model_name=model_id,
                 metric_name="ndcg@10",
                 metric_value=0.0,
                 details={"error": str(e)},
@@ -272,7 +276,7 @@ class EmbeddingRetrievalBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="embed_retrieval",
-            model_name=model,
+            model_name=model_id,
             metric_name="ndcg@10",
             metric_value=metrics["ndcg@10"],
             num_samples=len(queries),
@@ -295,7 +299,9 @@ class EmbeddingSTSBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.EMBEDDING]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
+        from scipy.stats import spearmanr
+
         start = time.time()
 
         pairs = SAMPLE_STS
@@ -304,18 +310,16 @@ class EmbeddingSTSBenchmark(Benchmark):
             all_texts.extend([p["sentence1"], p["sentence2"]])
 
         try:
-            embeddings = client.embed(model, all_texts)
+            embeddings = backend.embed(model_id, all_texts)
         except Exception as e:
             logger.error("Embedding failed: %s", e)
             return BenchmarkResult(
                 benchmark_name="embed_sts",
-                model_name=model,
+                model_name=model_id,
                 metric_name="spearman",
                 metric_value=0.0,
                 details={"error": str(e)},
             )
-
-        from scipy.stats import spearmanr
 
         pred_scores = []
         gold_scores = []
@@ -329,7 +333,7 @@ class EmbeddingSTSBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="embed_sts",
-            model_name=model,
+            model_name=model_id,
             metric_name="spearman",
             metric_value=float(spearman),
             num_samples=len(pairs),
@@ -349,7 +353,11 @@ class CMTEBBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.EMBEDDING]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
+        import numpy as np
+        from sklearn.model_selection import cross_val_score
+        from sklearn.neighbors import KNeighborsClassifier
+
         start = time.time()
 
         cn_texts = [
@@ -363,19 +371,16 @@ class CMTEBBenchmark(Benchmark):
         cn_labels = [1, 0, 1, 0, 1, 0]
 
         try:
-            embeddings = client.embed(model, cn_texts)
+            embeddings = backend.embed(model_id, cn_texts)
         except Exception as e:
             logger.error("C-MTEB embedding failed: %s", e)
             return BenchmarkResult(
                 benchmark_name="cmteb",
-                model_name=model,
+                model_name=model_id,
                 metric_name="accuracy",
                 metric_value=0.0,
                 details={"error": str(e)},
             )
-
-        from sklearn.model_selection import cross_val_score
-        from sklearn.neighbors import KNeighborsClassifier
 
         X = np.array(embeddings)
         y = np.array(cn_labels)
@@ -386,7 +391,7 @@ class CMTEBBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="cmteb",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=len(cn_texts),

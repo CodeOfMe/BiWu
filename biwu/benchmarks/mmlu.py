@@ -13,11 +13,11 @@ import random
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -188,7 +188,7 @@ class MMLUBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_mmlu_dataset(split="test")
 
@@ -213,7 +213,7 @@ class MMLUBenchmark(Benchmark):
 
             prompt = _format_mmlu_prompt(question, choices, subject)
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=10)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=10)
                 predicted = _extract_answer(response)
                 is_correct = predicted == answer
                 correct += int(is_correct)
@@ -229,7 +229,7 @@ class MMLUBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="mmlu",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,
@@ -252,7 +252,7 @@ class MMLUProBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         try:
             from datasets import load_dataset
@@ -280,7 +280,7 @@ class MMLUProBenchmark(Benchmark):
             )
             prompt = f"Question: {question}\n{choice_str}\nAnswer:"
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=10)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=10)
                 predicted = _extract_answer(response)
                 is_correct = predicted == str(answer)
                 correct += int(is_correct)
@@ -293,7 +293,7 @@ class MMLUProBenchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="mmlu_pro",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,

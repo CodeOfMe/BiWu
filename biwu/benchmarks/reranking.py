@@ -18,11 +18,11 @@ import time
 import numpy as np
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -91,7 +91,7 @@ class LLMRerankingBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
 
         ndcg_scores = []
@@ -110,7 +110,7 @@ class LLMRerankingBenchmark(Benchmark):
                     f"Query: {query}\nPassage: {passage}\n\nRelevance score (0-10):"
                 )
                 try:
-                    response = client.generate(model, prompt, temperature=0.0, max_tokens=10)
+                    response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=10)
                     import re
 
                     match = re.search(r"(\d+(?:\.\d+)?)", response)
@@ -135,7 +135,7 @@ class LLMRerankingBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="llm_reranking",
-            model_name=model,
+            model_name=model_id,
             metric_name="ndcg@5",
             metric_value=avg_ndcg,
             num_samples=total_queries,
@@ -156,7 +156,7 @@ class EmbeddingRerankingBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.EMBEDDING, ModelType.RERANKING]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
 
         ndcg_scores = []
@@ -169,8 +169,8 @@ class EmbeddingRerankingBenchmark(Benchmark):
             relevant = item["relevant_indices"]
 
             try:
-                query_embeds = client.embed(model, [query])
-                passage_embeds = client.embed(model, passages)
+                query_embeds = backend.embed(model_id, [query])
+                passage_embeds = backend.embed(model_id, passages)
             except Exception as e:
                 logger.error("Embedding reranking error: %s", e)
                 continue
@@ -202,7 +202,7 @@ class EmbeddingRerankingBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="embed_reranking",
-            model_name=model,
+            model_name=model_id,
             metric_name="ndcg@5",
             metric_value=avg_ndcg,
             num_samples=total_queries,
@@ -223,7 +223,7 @@ class LLMListwiseRerankingBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
 
         ndcg_scores = []
@@ -243,7 +243,7 @@ class LLMListwiseRerankingBenchmark(Benchmark):
             )
 
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=100)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=100)
                 import re
 
                 numbers = re.findall(r"\d+", response)
@@ -268,7 +268,7 @@ class LLMListwiseRerankingBenchmark(Benchmark):
 
         return BenchmarkResult(
             benchmark_name="llm_listwise_reranking",
-            model_name=model,
+            model_name=model_id,
             metric_name="ndcg@5",
             metric_value=avg_ndcg,
             num_samples=total_queries,

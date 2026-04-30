@@ -13,11 +13,11 @@ import re
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -97,7 +97,7 @@ class GSM8KBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_gsm8k()
 
@@ -123,7 +123,7 @@ class GSM8KBenchmark(Benchmark):
                 f"Problem: {question}\n\nSolution:"
             )
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=1024)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=1024)
                 predicted = _extract_number(response)
                 if predicted is not None and abs(predicted - expected) < 0.01:
                     correct += 1
@@ -136,7 +136,7 @@ class GSM8KBenchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="gsm8k",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,

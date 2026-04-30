@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# ollama-benchmarker - Build and upload to PyPI
+# biwu - Build and upload to PyPI
 set -e
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 PYTHON="${PYTHON:-python3}"
-VERSION_FILE="ollama_benchmarker/__version__.py"
+VERSION_FILE="biwu/__version__.py"
 
-echo "=== ollama-benchmarker PyPI Upload ==="
+echo "=== biwu PyPI Upload ==="
 
 echo "[1/5] Bumping patch version..."
 "$PYTHON" -c "
@@ -22,7 +22,7 @@ print(f'  {old_v} -> {new_v}')
 "
 
 echo "[2/5] Cleaning old builds..."
-rm -rf dist/ build/ *.egg-info ollama_benchmarker.egg-info
+rm -rf dist/ build/ *.egg-info biwu.egg-info
 
 echo "[3/5] Installing build tools..."
 "$PYTHON" -m pip install --upgrade build twine -q

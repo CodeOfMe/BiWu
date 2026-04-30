@@ -13,11 +13,11 @@ import random
 import time
 
 from ..core import (
+    Backend,
     Benchmark,
     BenchmarkCategory,
     BenchmarkResult,
     ModelType,
-    OllamaClient,
     register_benchmark,
 )
 
@@ -103,7 +103,7 @@ class ARCEasyBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_arcdataset(challenge=False)
 
@@ -125,7 +125,7 @@ class ARCEasyBenchmark(Benchmark):
 
             prompt = _format_arc_prompt(question, choices)
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=5)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=5)
                 predicted = _extract_label(response)
                 correct += int(predicted == answer.upper())
                 total += 1
@@ -137,7 +137,7 @@ class ARCEasyBenchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="arc_easy",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,
@@ -157,7 +157,7 @@ class ARCChallengeBenchmark(Benchmark):
     def applicable_models(self) -> list[ModelType]:
         return [ModelType.LLM]
 
-    def run(self, client: OllamaClient, model: str, num_samples: int = 0) -> BenchmarkResult:
+    def run(self, backend: Backend, model_id: str, num_samples: int = 0) -> BenchmarkResult:
         start = time.time()
         dataset = _load_arcdataset(challenge=True)
 
@@ -179,7 +179,7 @@ class ARCChallengeBenchmark(Benchmark):
 
             prompt = _format_arc_prompt(question, choices)
             try:
-                response = client.generate(model, prompt, temperature=0.0, max_tokens=5)
+                response = backend.generate(model_id, prompt, temperature=0.0, max_tokens=5)
                 predicted = _extract_label(response)
                 correct += int(predicted == answer.upper())
                 total += 1
@@ -191,7 +191,7 @@ class ARCChallengeBenchmark(Benchmark):
         elapsed = time.time() - start
         return BenchmarkResult(
             benchmark_name="arc_challenge",
-            model_name=model,
+            model_name=model_id,
             metric_name="accuracy",
             metric_value=accuracy,
             num_samples=total,

@@ -1,32 +1,26 @@
-# ollama-benchmarker
+# BiWu (比武)
 
-Comprehensive benchmark suite for Ollama models: LLM, embedding, and reranking evaluation
+Comprehensive benchmark suite for LLM, embedding, and reranking models across Ollama, GGUF, ModelScope, and HuggingFace backends
 
 ## Features
 
 - 🧠 **LLM Benchmarks**: MMLU, MMLU-Pro, HellaSwag, ARC-Easy/Challenge, GSM8K, TruthfulQA (MC1/MC2), C-Eval, CMMLU, HumanEval, BBH
 - 📊 **Embedding Benchmarks**: MTEB Classification, Clustering, Retrieval, STS; C-MTEB (Chinese)
 - 🔄 **Reranking Benchmarks**: LLM Pointwise Reranking, Embedding Reranking, LLM Listwise Reranking
-- 🤖 **Ollama Integration**: Direct integration with local Ollama API
+- 🔌 **Multi-Backend**: Ollama, GGUF (llama-cpp-python), ModelScope, HuggingFace
 - ⚡ **Interactive Selection**: Choose which models and benchmarks to run
 - 📋 **Structured Output**: JSON output, rich tables, and ToolResult API pattern
 - 🔧 **Agent Integration**: OpenAI function-calling tools for AI agent use
-
-功能特性
-
-- 🧠 大语言模型评估：MMLU、MMLU-Pro、HellaSwag、ARC、GSM8K、TruthfulQA、C-Eval、CMMLU、HumanEval、BBH
-- 📊 嵌入模型评估：MTEB 分类/聚类/检索/语义相似度、C-MTEB 中文评估
-- 🔄 重排模型评估：LLM 逐点重排、嵌入重排、LLM 列表重排
-- 🤖 Ollama 集成：直接连接本地 Ollama API
-- ⚡ 交互选择：自由选择模型和基准测试
-- 📋 结构化输出：JSON 输出、富文本表格、ToolResult API 模式
-- 🔧 智能体集成：OpenAI 函数调用工具
+- 🎮 **GPU VRAM-Aware**: Auto-detect GPU, filter models that fit in VRAM
 
 ## Requirements
 
 - Python 3.10+
-- Ollama running locally (default: http://localhost:11434)
-- Internet connection (for HuggingFace datasets download, first run only)
+- For Ollama backend: Ollama running locally (default: http://localhost:11434)
+- For GGUF backend: `llama-cpp-python` with CUDA support
+- For ModelScope backend: `modelscope` + `llama-cpp-python`
+- For HuggingFace backend: `huggingface_hub` + `llama-cpp-python`
+- Internet connection (for dataset download, first run only)
 
 ## Installation
 
@@ -34,55 +28,69 @@ Comprehensive benchmark suite for Ollama models: LLM, embedding, and reranking e
 pip install -e .
 ```
 
-For development:
+With specific backends:
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[ollama]"      # Ollama backend
+pip install -e ".[gguf]"        # GGUF backend
+pip install -e ".[modelscope]"  # ModelScope backend
+pip install -e ".[huggingface]" # HuggingFace backend
+pip install -e ".[all]"         # All backends
+pip install -e ".[dev]"          # Dev dependencies
 ```
 
 ## Quick Start
 
 ```bash
 # One-command auto benchmark: detect GPU, pick models, run all applicable tests
-ollama-bench auto
+biwu auto
 
 # Auto benchmark without interactive prompt (GPU-fitable models only)
-ollama-bench auto --no-confirm
+biwu auto --no-confirm
 
 # Override VRAM for auto benchmark
-ollama-bench auto --vram 24 --no-confirm
+biwu auto --vram 24 --no-confirm
 
 # List available benchmarks
-ollama-bench list benchmarks
+biwu list benchmarks
 
 # List available models on Ollama
-ollama-bench list models
+biwu list models
 
-# List only models that fit in GPU VRAM (no CPU offload needed)
-ollama-bench list models --gpu-only
+# List models that fit in GPU VRAM
+biwu list models --gpu-only
 
 # Show GPU info and model VRAM analysis
-ollama-bench gpu
+biwu gpu
 
-# Run all LLM benchmarks on a model
-ollama-bench run -m llama3 --category llm
+# Run all LLM benchmarks on a model (Ollama)
+biwu run -m llama3 --category llm
+
+# Run benchmarks on a GGUF model
+biwu run -m /path/to/model.gguf --backend gguf --category llm
+
+# Run benchmarks on a ModelScope model
+biwu run -m Qwen/Qwen2-7B-Instruct-GGUF --backend modelscope --category llm
+
+# Run benchmarks on a HuggingFace model
+biwu run -m TheBloke/Llama-2-7B-GGUF --backend huggingface --category llm
 
 # Run specific benchmarks
-ollama-bench run -m llama3 -b mmlu hellaswag gsm8k
+biwu run -m llama3 -b mmlu hellaswag gsm8k
 
 # Auto-select GPU-fitable models and run benchmarks
-ollama-bench run --gpu-only --category llm
+biwu run --gpu-only --category llm
 
 # Run full suite (all categories)
-ollama-bench suite -m llama3
+biwu suite -m llama3
 
 # Run suite only on models that fit in VRAM
-ollama-bench suite --gpu-only
+biwu suite --gpu-only
 
 # Run with limited samples for quick testing
-ollama-bench run -m llama3 -b mmlu -n 100
+biwu run -m llama3 -b mmlu -n 100
 
 # Output results to JSON file
-ollama-bench run -m llama3 --category llm --json -o results.json
+biwu run -m llama3 --category llm --json -o results.json
 ```
 
 ## Usage
@@ -92,112 +100,93 @@ ollama-bench run -m llama3 --category llm --json -o results.json
 #### List Benchmarks
 
 ```bash
-# List all benchmarks
-ollama-bench list benchmarks
-
-# List by category
-ollama-bench list benchmarks --category llm
-ollama-bench list benchmarks --category embedding
-ollama-bench list benchmarks --category reranking
+biwu list benchmarks
+biwu list benchmarks --category llm
+biwu list benchmarks --category embedding
+biwu list benchmarks --category reranking
 ```
 
 #### List Models
 
 ```bash
-ollama-bench list models
+# List models on Ollama (default backend)
+biwu list models
 
-# List only models that fit in GPU VRAM (no CPU offload)
-ollama-bench list models --gpu-only
+# List models that fit in GPU VRAM
+biwu list models --gpu-only
+
+# List models for a specific backend
+biwu list models --backend gguf
+biwu list models --backend modelscope
 ```
 
 #### GPU & VRAM
 
 ```bash
-# Show GPU info and which models can run fully on GPU
-ollama-bench gpu
-
-# Override VRAM size (useful when nvidia-smi not available)
-ollama-bench gpu --vram 24
-
-# Output GPU info as JSON
-ollama-bench gpu --json
+biwu gpu
+biwu gpu --vram 24
+biwu gpu --json
 ```
-
-The `gpu` command:
-- Detects NVIDIA GPUs via `nvidia-smi`
-- Estimates VRAM requirements based on model parameter count and quantization
-- Shows which models fit in available VRAM (no CPU offload needed)
-- Lists models that require CPU offload
 
 #### Auto Benchmark (Hardware-Aware)
 
 ```bash
-# Interactive mode: detect GPU, show models, let you pick, run all applicable benchmarks
-ollama-bench auto
+# Interactive mode
+biwu auto
 
-# Non-interactive: auto-select all GPU-fitable models and run
-ollama-bench auto --no-confirm
+# Non-interactive: auto-select all GPU-fitable models
+biwu auto --no-confirm
 
-# Override VRAM and run non-interactive
-ollama-bench auto --vram 16 --no-confirm
+# Override VRAM
+biwu auto --vram 16 --no-confirm
 
-# Limit samples for quick test
-ollama-bench auto --no-confirm -n 50
-
-# Output results as JSON
-ollama-bench auto --no-confirm --json -o auto_results.json
+# Use a specific backend
+biwu auto --backend gguf --no-confirm
+biwu auto --backend modelscope --no-confirm
 ```
 
 The `auto` command:
 1. Detects your GPU VRAM via `nvidia-smi`
-2. Lists all Ollama models with VRAM estimates
+2. Lists models with VRAM estimates
 3. Presents an interactive multi-select menu (GPU-fitable models pre-selected)
-4. You pick models by number (e.g. `1,3,5` or `1-3` or `all` or `gpu`)
-5. Automatically matches each model to its applicable benchmarks (LLM/embedding/reranking)
-6. Runs all benchmarks and outputs results
+4. Matches each model to its applicable benchmarks (LLM/embedding/reranking)
+5. Runs all benchmarks and outputs results
 
-Interactive selection options:
-- Enter numbers: `1,3,5` or `1-3` (range)
-- `all` - select all models
-- `gpu` or Enter - select only GPU-fitable models (default)
-- `q` - quit
+Interactive selection: `1,3,5` or `1-3`, `all`, `gpu` (default), `q`
 
 #### Run Benchmarks
 
 ```bash
-# Run specific benchmarks on specific models
-ollama-bench run -m llama3 -b mmlu hellaswag
+# Ollama (default)
+biwu run -m llama3 -b mmlu hellaswag
 
-# Run all LLM benchmarks
-ollama-bench run -m llama3 --category llm
+# GGUF
+biwu run -m /path/to/model.gguf --backend gguf --category llm
 
-# Run on multiple models
-ollama-bench run -m llama3 mistral qwen2 --category llm
+# ModelScope
+biwu run -m Qwen/Qwen2-7B-Instruct-GGUF --backend modelscope --category llm
 
-# Auto-select models that fit in GPU VRAM
-ollama-bench run --gpu-only --category llm
+# HuggingFace
+biwu run -m TheBloke/Llama-2-7B-GGUF --backend huggingface --category llm
 
-# Limit sample count
-ollama-bench run -m llama3 -b mmlu -n 50
+# Multiple models
+biwu run -m llama3 mistral qwen2 --category llm
 
-# Use custom Ollama host
-ollama-bench run -m llama3 -b mmlu --host http://192.168.1.100:11434
+# GPU-only models
+biwu run --gpu-only --category llm
+
+# Custom Ollama host
+biwu run -m llama3 -b mmlu --host http://192.168.1.100:11434
 ```
 
 #### Run Full Suite
 
 ```bash
-# Full suite on a model
-ollama-bench suite -m llama3
-
-# Auto-select GPU-fitable models and run full suite
-ollama-bench suite --gpu-only
-
-# Only embedding benchmarks
-ollama-bench suite -m nomic-embed-text --category embedding
-
-# Only reranking
-ollama-bench suite -m jina-reranker-v2-small --category reranking
+biwu suite -m llama3
+biwu suite --gpu-only
+biwu suite -m nomic-embed-text --category embedding
+biwu suite -m jina-reranker-v2-small --category reranking
+biwu suite -m model.gguf --backend gguf --category full
 ```
 
 ### CLI Flags
@@ -213,61 +202,69 @@ ollama-bench suite -m jina-reranker-v2-small --category reranking
 ## Python API
 
 ```python
-from ollama_benchmarker import ToolResult, list_benchmarks, run_benchmark, run_suite, discover_models, gpu_info, auto_run
+from biwu import ToolResult, list_benchmarks, run_benchmark, run_suite, discover_models, gpu_info, auto_run
 
 # List benchmarks
 result = list_benchmarks(category="llm")
 print(result.success)    # True
 print(result.data)       # List of benchmark info dicts
 
-# Discover models
+# Discover models (Ollama by default)
 models = discover_models()
 print(models.data)       # List of model info dicts
 
-# Only models that fit in GPU VRAM
-models = discover_models(gpu_only=True)
-print(models.data)       # Only models that don't need CPU offload
+# Discover models on specific backend
+models = discover_models(backend="gguf")
+models = discover_models(backend="modelscope")
+models = discover_models(backend="huggingface")
 
-# GPU information and VRAM analysis
+# GPU-only models
+models = discover_models(gpu_only=True)
+
+# GPU information
 info = gpu_info()
-print(info.data["gpus"])                     # GPU details
-print(info.data["gpu_fitable_models"])        # Models that fit in VRAM
-print(info.data["offload_required_models"])   # Models needing CPU offload
+print(info.data["gpus"])
+print(info.data["gpu_fitable_models"])
+print(info.data["offload_required_models"])
 
 # Auto-detect hardware, select GPU-fitable models, run all benchmarks
-result = auto_run()
-print(result.data["selected_models"])         # Number of models selected
-print(result.data["results"])                 # Full benchmark results
+result = auto_run(gpu_only=True)
 
-# Run a benchmark
+# Run a benchmark (Ollama)
 result = run_benchmark(benchmark_name="mmlu", model="llama3")
-print(result.data["metric_value"])  # Accuracy score
+
+# Run a benchmark (GGUF)
+result = run_benchmark(benchmark_name="mmlu", model="/path/to/model.gguf", backend="gguf")
+
+# Run a benchmark (ModelScope)
+result = run_benchmark(benchmark_name="mmlu", model="Qwen/Qwen2-7B-Instruct-GGUF", backend="modelscope")
 
 # Run a suite
 result = run_suite(models=["llama3", "mistral"], category="llm")
-print(result.data)       # Full results for all models
 ```
 
 ## Agent Integration (OpenAI Function Calling)
 
 ```python
-from ollama_benchmarker.tools import TOOLS, dispatch
+from biwu.tools import TOOLS, dispatch
 
 # Use TOOLS in your OpenAI function-calling setup
-# When you receive a tool call:
-result = dispatch("ollama_bench_run_benchmark", {
+result = dispatch("biwu_run_benchmark", {
     "benchmark_name": "mmlu",
     "model": "llama3"
 })
 
-# One-command auto benchmark: detect hardware, select models, run all
-result = dispatch("ollama_bench_auto_run", {"gpu_only": True})
+# Auto benchmark
+result = dispatch("biwu_auto_run", {"gpu_only": True})
 
-# Check GPU VRAM and filter models
-result = dispatch("ollama_bench_gpu_info", {})
+# GPU info
+result = dispatch("biwu_gpu_info", {})
 
-# Discover only GPU-fitable models
-result = dispatch("ollama_bench_discover_models", {"gpu_only": True})
+# Discover models (with backend)
+result = dispatch("biwu_discover_models", {"backend": "ollama", "gpu_only": True})
+
+# Discover GGUF models
+result = dispatch("biwu_discover_models", {"backend": "gguf"})
 ```
 
 ## Benchmark Categories
@@ -333,17 +330,10 @@ All benchmark papers are available in the `pdf/` directory:
 ## Development
 
 ```bash
-# Install dev dependencies
 pip install -e ".[dev]"
-
-# Run tests
 pytest tests/ -v
-
-# Lint
 ruff format . && ruff check .
-
-# Type check
-mypy ollama_benchmarker/
+mypy biwu/
 ```
 
 ## License
