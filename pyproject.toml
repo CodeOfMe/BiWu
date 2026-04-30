@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ollama-benchmarker"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Comprehensive benchmark suite for Ollama models: LLM, embedding, and reranking evaluation"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -47,6 +47,9 @@ ollama-bench = "ollama_benchmarker.cli:run_cli"
 
 [project.urls]
 Repository = "https://github.com/user/ollama-benchmarker"
+
+[tool.hatch.version]
+path = "ollama_benchmarker/__version__.py"
 
 [tool.ruff]
 line-length = 100
